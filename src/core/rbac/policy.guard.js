@@ -1,6 +1,11 @@
 import { cropPolicy } from './policies/crop.policy.js';
+import { farmerKycPolicy } from './policies/farmer-kyc.policy.js';
+import { grnPolicy } from './policies/grn.policy.js';
+import { harvestLotPolicy } from './policies/harvest-lot.policy.js';
 import { hubPolicy } from './policies/hub.policy.js';
 import { mandiRatePolicy } from './policies/mandi-rate.policy.js';
+import { orderPolicy } from './policies/order.policy.js';
+import { payoutPolicy } from './policies/payout.policy.js';
 import { staffAssignmentPolicy } from './policies/staff-assignment.policy.js';
 
 export class UnauthorizedError extends Error {
@@ -70,3 +75,8 @@ globalPolicyGuard.registerPolicy(hubPolicy);
 globalPolicyGuard.registerPolicy(staffAssignmentPolicy);
 globalPolicyGuard.registerPolicy(cropPolicy);
 globalPolicyGuard.registerPolicy(mandiRatePolicy);
+globalPolicyGuard.registerPolicy(harvestLotPolicy);
+globalPolicyGuard.registerPolicy(farmerKycPolicy);
+globalPolicyGuard.registerPolicy(grnPolicy);
+globalPolicyGuard.registerPolicy(orderPolicy);
+globalPolicyGuard.registerPolicy(payoutPolicy);

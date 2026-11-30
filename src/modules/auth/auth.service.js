@@ -11,9 +11,13 @@ import {
   UnauthorizedError,
 } from '../../core/errors/app.error.js';
 import { invalidateAuthCache } from '../../core/middleware/auth.middleware.js';
+import { prisma } from '../../core/database/prisma.js';
 import { EmailOtpChannel } from '../../core/strategies/otp/email-otp.channel.js';
 import { InAppNotificationOtpChannel } from '../../core/strategies/otp/in-app-otp.channel.js';
 import { SmsOtpChannel } from '../../core/strategies/otp/sms-otp.channel.js';
+import { farmerRepository } from '../farmer/farmer.repository.js';
+import { hubsRepository } from '../hubs/hubs.repository.js';
+import { storageProvider } from '../../core/storage/storage.factory.js';
 import { authRepository } from './auth.repository.js';
 import {
   computeFarmerOnboardingState,
@@ -85,8 +89,20 @@ export class AuthService {
       .filter((a) => a.label !== 'FARM')
       .map(formatDeliveryAddress);
 
+    const base =
+      storageProvider?.publicBaseUrl || env.R2_PUBLIC_BASE_URL || '';
+    const avatarUrl = user.avatarKey
+      ? user.avatarKey.startsWith('http://') ||
+        user.avatarKey.startsWith('https://')
+        ? user.avatarKey
+        : base
+          ? `${base.replace(/\/+$/, '')}/${user.avatarKey.replace(/^\/+/, '')}`
+          : `/${user.avatarKey.replace(/^\/+/, '')}`
+      : null;
+
     return {
       ...rest,
+      avatarUrl,
       preferences: formatUserPreferences(user.preferences),
       aadhaarDocument: formatAadhaarDocument(aadhaarDoc),
       farmAddress,
@@ -403,6 +419,45 @@ export class AuthService {
       longitude: payload.longitude,
       gpsAccuracyMeters: payload.gpsAccuracyMeters,
     });
+
+    if (
+      updatedUser.farmerProfile &&
+      !updatedUser.farmerProfile.assignedHubId &&
+      payload.latitude != null &&
+      payload.longitude != null
+    ) {
+      try {
+        const nearbyHubs = await hubsRepository.findNearbyHubs(
+          Number(payload.longitude),
+          Number(payload.latitude),
+          250000
+        );
+        const resolvedHub =
+          nearbyHubs[0] || (await farmerRepository.findFirstActiveHub());
+        if (resolvedHub?.id) {
+          updatedUser.farmerProfile = await prisma.farmerProfile.update({
+            where: { id: updatedUser.farmerProfile.id },
+            data: { assignedHubId: resolvedHub.id },
+            include: {
+              assignedHub: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  translations: true,
+                  cityOrTown: true,
+                  district: true,
+                  state: true,
+                  operatingHours: true,
+                },
+              },
+            },
+          });
+        }
+      } catch {
+        // Non-blocking fallback: hub resolution is retried dynamically in /farmer/*
+      }
+    }
 
     if (sessionId) {
       invalidateAuthCache(sessionId);

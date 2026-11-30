@@ -8,6 +8,7 @@ export const presignUploadSchema = z.object({
     'PROFILE_PHOTO',
     'HUB_DOCUMENT',
     'HUB_PHOTO',
+    'PAYOUT_RECEIPT',
   ]),
   contentType: z.string().min(1, 'Content-Type is required'),
   fileName: z.string().min(1, 'File name is required'),

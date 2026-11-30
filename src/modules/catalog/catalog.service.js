@@ -128,6 +128,27 @@ function normalizeGradeSpecs(gradeSpecs) {
   return normalized.length > 0 ? normalized : null;
 }
 
+function normalizeCustomSpecs(specs) {
+  if (specs === undefined) return undefined;
+  if (specs === null) return null;
+  if (!Array.isArray(specs)) return null;
+
+  const cleaned = [];
+  for (const item of specs) {
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || '').trim();
+    const value = String(item.value || '').trim();
+    const icon = item.icon ? String(item.icon).trim() : null;
+    if (!label || !value) continue;
+    cleaned.push({
+      label,
+      value,
+      ...(icon ? { icon } : {}),
+    });
+  }
+  return cleaned;
+}
+
 export class CatalogService {
   resolveEffectiveUnitConversions(crop, variety = null) {
     const baseUnit = crop?.baseUnit || 'KG';
@@ -155,8 +176,12 @@ export class CatalogService {
 
   enrichVariety(variety) {
     if (!variety) return variety;
+    const rawSpecs = Array.isArray(variety?.metadata?.customSpecs)
+      ? variety.metadata.customSpecs
+      : [];
     return {
       ...variety,
+      specs: rawSpecs,
       effectiveUnitConversions: this.resolveEffectiveUnitConversions(variety.crop, variety),
     };
   }
@@ -585,15 +610,52 @@ export class CatalogService {
 
       const normalizedConversions = normalizeUnitConversions(data.unitConversions, crop.baseUnit);
       const normalizedGrades = normalizeGradeSpecs(data.gradeSpecs);
+      const {
+        description,
+        descriptionHi,
+        originRegion,
+        packagingSpec,
+        curingLabel,
+        galleryUrls,
+        certificateUrl,
+        featuredFarmer,
+        specs,
+        customSpecs,
+        metadata: baseMeta,
+        ...restData
+      } = data;
+
+      const normalizedSpecs = normalizeCustomSpecs(
+        specs !== undefined ? specs : customSpecs
+      );
+
+      const mergedMetadata = {
+        ...(baseMeta && typeof baseMeta === 'object' ? baseMeta : {}),
+        ...(description !== undefined && { description: description || null }),
+        ...(descriptionHi !== undefined && { descriptionHi: descriptionHi || null }),
+        ...(originRegion !== undefined && { originRegion: originRegion || null }),
+        ...(packagingSpec !== undefined && { packagingSpec: packagingSpec || null }),
+        ...(curingLabel !== undefined && { curingLabel: curingLabel || null }),
+        ...(featuredFarmer !== undefined && { featuredFarmer }),
+        ...(normalizedSpecs !== undefined && { customSpecs: normalizedSpecs }),
+      };
 
       const created = await catalogRepository.createVariety(
         {
-          ...data,
+          ...restData,
           name: resolvedName,
           slug: resolvedSlug,
           unitConversions: normalizedConversions,
           gradeSpecs: normalizedGrades,
           imageUrl: data.imageUrl || null,
+          ...(description !== undefined && { description: description || null }),
+          ...(descriptionHi !== undefined && { descriptionHi: descriptionHi || null }),
+          ...(originRegion !== undefined && { originRegion: originRegion || null }),
+          ...(packagingSpec !== undefined && { packagingSpec: packagingSpec || null }),
+          ...(curingLabel !== undefined && { curingLabel: curingLabel || null }),
+          ...(galleryUrls !== undefined && { galleryUrls }),
+          ...(certificateUrl !== undefined && { certificateUrl: certificateUrl || null }),
+          metadata: Object.keys(mergedMetadata).length > 0 ? mergedMetadata : null,
         },
         tx
       );
@@ -657,15 +719,71 @@ export class CatalogService {
             ? data.translations.en.trim()
             : undefined;
 
+      const {
+        description,
+        descriptionHi,
+        originRegion,
+        packagingSpec,
+        curingLabel,
+        galleryUrls,
+        certificateUrl,
+        featuredFarmer,
+        specs,
+        customSpecs,
+        metadata: incomingMeta,
+        ...restData
+      } = data;
+
+      const normalizedSpecs = normalizeCustomSpecs(
+        specs !== undefined ? specs : customSpecs
+      );
+
+      const hasMarketplaceMetaFields =
+        description !== undefined ||
+        descriptionHi !== undefined ||
+        originRegion !== undefined ||
+        packagingSpec !== undefined ||
+        curingLabel !== undefined ||
+        featuredFarmer !== undefined ||
+        normalizedSpecs !== undefined ||
+        incomingMeta !== undefined;
+
+      let nextMetadata;
+      if (hasMarketplaceMetaFields) {
+        const prevMeta =
+          existing.metadata && typeof existing.metadata === 'object'
+            ? existing.metadata
+            : {};
+        nextMetadata = {
+          ...prevMeta,
+          ...(incomingMeta && typeof incomingMeta === 'object' ? incomingMeta : {}),
+          ...(description !== undefined && { description: description || null }),
+          ...(descriptionHi !== undefined && { descriptionHi: descriptionHi || null }),
+          ...(originRegion !== undefined && { originRegion: originRegion || null }),
+          ...(packagingSpec !== undefined && { packagingSpec: packagingSpec || null }),
+          ...(curingLabel !== undefined && { curingLabel: curingLabel || null }),
+          ...(featuredFarmer !== undefined && { featuredFarmer }),
+          ...(normalizedSpecs !== undefined && { customSpecs: normalizedSpecs }),
+        };
+      }
+
       const updated = await catalogRepository.updateVariety(
         id,
         {
-          ...data,
+          ...restData,
           ...(nextSlug !== undefined && { slug: nextSlug }),
           ...(nextName !== undefined && { name: nextName }),
           ...(normalizedConversions !== undefined && { unitConversions: normalizedConversions }),
           ...(normalizedGrades !== undefined && { gradeSpecs: normalizedGrades }),
           ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl || null }),
+          ...(description !== undefined && { description: description || null }),
+          ...(descriptionHi !== undefined && { descriptionHi: descriptionHi || null }),
+          ...(originRegion !== undefined && { originRegion: originRegion || null }),
+          ...(packagingSpec !== undefined && { packagingSpec: packagingSpec || null }),
+          ...(curingLabel !== undefined && { curingLabel: curingLabel || null }),
+          ...(galleryUrls !== undefined && { galleryUrls }),
+          ...(certificateUrl !== undefined && { certificateUrl: certificateUrl || null }),
+          ...(nextMetadata !== undefined && { metadata: nextMetadata }),
         },
         tx
       );

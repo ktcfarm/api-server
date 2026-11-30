@@ -159,6 +159,24 @@ export const listVarietiesSchema = {
   }),
 };
 
+const featuredFarmerSchema = z
+  .object({
+    name: z.string().trim().max(120).optional().default(''),
+    farmName: z.string().trim().max(150).optional().default(''),
+    villageOrCity: z.string().trim().max(120).optional().default(''),
+    verified: z.boolean().optional().default(true),
+  })
+  .nullable()
+  .optional();
+
+const customSpecItemSchema = z.object({
+  label: z.string().trim().min(1, 'Spec label is required').max(80),
+  value: z.string().trim().min(1, 'Spec value is required').max(120),
+  icon: z.string().trim().max(40).nullable().optional(),
+});
+
+const customSpecsSchema = z.array(customSpecItemSchema).max(20).nullable().optional();
+
 export const createVarietySchema = {
   body: z.object({
     cropId: z.string().uuid(),
@@ -169,6 +187,16 @@ export const createVarietySchema = {
     gradeSpecs: gradeSpecsSchema,
     imageUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
     isActive: z.boolean().default(true),
+    description: z.string().trim().max(2000).nullable().optional(),
+    descriptionHi: z.string().trim().max(2000).nullable().optional(),
+    originRegion: z.string().trim().max(150).nullable().optional(),
+    packagingSpec: z.string().trim().max(150).nullable().optional(),
+    curingLabel: z.string().trim().max(150).nullable().optional(),
+    galleryUrls: z.array(z.string().trim().url().max(500)).max(10).optional(),
+    certificateUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
+    featuredFarmer: featuredFarmerSchema,
+    specs: customSpecsSchema,
+    customSpecs: customSpecsSchema,
     metadata: z.record(z.unknown()).nullable().optional(),
   }),
 };
@@ -186,6 +214,16 @@ export const updateVarietySchema = {
     gradeSpecs: gradeSpecsSchema,
     imageUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
     isActive: z.boolean().optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    descriptionHi: z.string().trim().max(2000).nullable().optional(),
+    originRegion: z.string().trim().max(150).nullable().optional(),
+    packagingSpec: z.string().trim().max(150).nullable().optional(),
+    curingLabel: z.string().trim().max(150).nullable().optional(),
+    galleryUrls: z.array(z.string().trim().url().max(500)).max(10).optional(),
+    certificateUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
+    featuredFarmer: featuredFarmerSchema,
+    specs: customSpecsSchema,
+    customSpecs: customSpecsSchema,
     metadata: z.record(z.unknown()).nullable().optional(),
   }),
 };

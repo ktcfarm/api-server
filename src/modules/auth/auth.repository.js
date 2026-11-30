@@ -19,7 +19,22 @@ const USER_AUTH_INCLUDE = {
     },
   },
   buyerProfile: true,
-  farmerProfile: true,
+  farmerProfile: {
+    include: {
+      assignedHub: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          translations: true,
+          cityOrTown: true,
+          district: true,
+          state: true,
+          operatingHours: true,
+        },
+      },
+    },
+  },
   documents: {
     where: { docType: 'AADHAAR' },
     orderBy: { updatedAt: 'desc' },

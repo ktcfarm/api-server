@@ -10,6 +10,13 @@ import {
 } from '../modules/hubs/hubs.validation.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
 import { storageRouter } from '../modules/storage/storage.routes.js';
+import { marketplaceAppRouter } from '../modules/marketplace/marketplace.app.routes.js';
+import { farmerAppRouter } from '../modules/farmer/farmer.app.routes.js';
+import { cartAppRouter } from '../modules/cart/cart.app.routes.js';
+import {
+  checkoutAppRouter,
+  ordersAppRouter,
+} from '../modules/orders/orders.app.routes.js';
 
 export const appRouter = Router();
 
@@ -36,5 +43,10 @@ mobileHubRouter.get(
 
 appRouter.use('/auth', authRouter);
 appRouter.use('/hubs', mobileHubRouter);
+appRouter.use('/marketplace', marketplaceAppRouter);
+appRouter.use('/farmer', farmerAppRouter);
+appRouter.use('/cart', cartAppRouter);
+appRouter.use('/checkout', checkoutAppRouter);
+appRouter.use('/orders', ordersAppRouter);
 appRouter.use('/profile', profileRouter);
 appRouter.use('/storage', storageRouter);

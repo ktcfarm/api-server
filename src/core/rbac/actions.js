@@ -61,4 +61,18 @@ export const ACTIONS = Object.freeze({
     UPLOAD: 'STORAGE:UPLOAD',
     VIEW_PRIVATE: 'STORAGE:VIEW_PRIVATE',
   }),
+  HARVEST_LOT: Object.freeze({
+    VIEW: 'HARVEST_LOT:VIEW',
+    CREATE: 'HARVEST_LOT:CREATE',
+    UPDATE: 'HARVEST_LOT:UPDATE',
+    APPROVE: 'HARVEST_LOT:APPROVE',
+  }),
+  REVIEW: Object.freeze({
+    VIEW: 'REVIEW:VIEW',
+    MODERATE: 'REVIEW:MODERATE',
+  }),
+  FARMER_KYC: Object.freeze({
+    VIEW: 'FARMER_KYC:VIEW',
+    APPROVE: 'FARMER_KYC:APPROVE',
+  }),
 });

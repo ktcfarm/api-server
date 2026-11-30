@@ -236,6 +236,9 @@ export function computeFarmerOnboardingState(user) {
     isCompleted: onboardingStep === 'COMPLETED',
     nextStep,
     kycStatus: farmerProfile?.kycStatus || 'PENDING',
+    kycRejectionReason: farmerProfile?.kycRejectionReason || null,
+    assignedHubId: farmerProfile?.assignedHubId || null,
+    assignedHub: farmerProfile?.assignedHub || null,
     steps: {
       identityCompleted,
       locationCompleted,

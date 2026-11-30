@@ -323,6 +323,19 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
+enum LotApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum ReviewModerationStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
 model User {
   id                String     @id @default(uuid())
   email             String?
@@ -370,6 +383,10 @@ model User {
   disputesRaised     Dispute[]            @relation("DisputeRaiser")
   disputesResolved   Dispute[]            @relation("DisputeResolver")
   operatedLedgers    InventoryLedger[]    @relation("LedgerOperator")
+  farmerHarvestLots  HarvestLot[]         @relation("HarvestLotFarmer")
+  approvedHarvestLots HarvestLot[]        @relation("HarvestLotApprover")
+  productReviews     ProductReview[]      @relation("BuyerProductReviews")
+  moderatedReviews   ProductReview[]      @relation("ReviewModerator")
 
   @@index([email])
   @@index([phone])
@@ -419,13 +436,21 @@ model FarmerProfile {
   landSizeRange  String?
   landAreaAcres  Decimal?             @db.Decimal(8, 2)
   primaryProduce String[]             @default([])
-  onboardingStep FarmerOnboardingStep @default(NOT_STARTED)
-  kycStatus      KycStatus            @default(PENDING)
-  metadata       Json?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  onboardingStep     FarmerOnboardingStep @default(NOT_STARTED)
+  kycStatus          KycStatus            @default(PENDING)
+  assignedHubId      String?
+  kycRejectionReason String?
+  kycReviewedById    String?
+  kycReviewedAt      DateTime?
+  metadata           Json?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedHub KtsHub? @relation("FarmerAssignedHub", fields: [assignedHubId], references: [id])
+
+  @@index([assignedHubId])
+  @@index([kycStatus])
 }
 
 model BuyerProfile {
@@ -546,6 +571,8 @@ model KtsHub {
   preBookBatches    PreBookBatch[]
   cashAccounts      CashAccount[]
   cartItems         CartItem[]
+  harvestLots       HarvestLot[]
+  assignedFarmers   FarmerProfile[] @relation("FarmerAssignedHub")
 
   @@index([location], type: Gist)
 }
@@ -665,6 +692,13 @@ model CropVariety {
   unitConversions Json?
   gradeSpecs      Json?
   imageUrl        String?
+  description     String?
+  descriptionHi   String?
+  originRegion    String?
+  packagingSpec   String?
+  curingLabel     String?
+  galleryUrls     String[] @default([])
+  certificateUrl  String?
   isActive        Boolean  @default(true)
   metadata        Json?
   createdAt       DateTime @default(now())
@@ -680,6 +714,8 @@ model CropVariety {
   orderItems        OrderItem[]
   preBookBatches    PreBookBatch[]
   cartItems         CartItem[]
+  harvestLots       HarvestLot[]
+  productReviews    ProductReview[]
 
   @@index([cropId])
 }
@@ -752,6 +788,7 @@ model SupplyToken {
   hubId             String
   cropVarietyId     String
   grade             QualityGrade      @default(GRADE_A)
+  gradeCode         String            @default("GRADE_A")
   slotDate          DateTime          @db.Date
   slotStartTime     String
   slotEndTime       String
@@ -776,6 +813,7 @@ model SupplyToken {
 
   @@index([farmerId])
   @@index([hubId, slotDate])
+  @@index([hubId, slotDate, slotStartTime, status])
 }
 
 model GoodsReceiptNote {
@@ -818,6 +856,7 @@ model GoodsReceiptNote {
   farmerPayouts      FarmerPayout[]
   inventoryLedgers   InventoryLedger[]
   disputes           Dispute[]
+  harvestLots        HarvestLot[]
 
   @@index([farmerId])
   @@index([hubId, issuedAt])
@@ -901,6 +940,7 @@ model Order {
   cashTransfers    CashTransfer[]
   inventoryLedgers InventoryLedger[]
   disputes         Dispute[]
+  productReviews   ProductReview[]
 
   @@index([buyerId])
   @@index([hubId, status])
@@ -911,6 +951,7 @@ model OrderItem {
   orderId        String
   cropVarietyId  String
   preBookBatchId String?
+  harvestLotId   String?
   grade          QualityGrade
   quantity       Decimal      @db.Decimal(12, 2)
   unit           QuantityUnit
@@ -920,14 +961,17 @@ model OrderItem {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  order        Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  cropVariety  CropVariety         @relation(fields: [cropVarietyId], references: [id])
-  preBookBatch PreBookBatch?       @relation(fields: [preBookBatchId], references: [id])
-  charges      TransactionCharge[]
-  returns      OrderReturn[]
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cropVariety    CropVariety         @relation(fields: [cropVarietyId], references: [id])
+  preBookBatch   PreBookBatch?       @relation(fields: [preBookBatchId], references: [id])
+  harvestLot     HarvestLot?         @relation(fields: [harvestLotId], references: [id])
+  charges        TransactionCharge[]
+  returns        OrderReturn[]
+  productReviews ProductReview[]
 
   @@index([orderId])
   @@index([preBookBatchId])
+  @@index([harvestLotId])
 }
 
 model PreBookBatch {
@@ -1121,6 +1165,7 @@ model CartItem {
   cartId        String
   hubId         String
   cropVarietyId String
+  harvestLotId  String?
   grade         QualityGrade
   quantity      Decimal      @db.Decimal(12, 2)
   unit          QuantityUnit
@@ -1131,9 +1176,11 @@ model CartItem {
   cart        Cart        @relation(fields: [cartId], references: [id], onDelete: Cascade)
   hub         KtsHub      @relation(fields: [hubId], references: [id])
   cropVariety CropVariety @relation(fields: [cropVarietyId], references: [id])
+  harvestLot  HarvestLot? @relation(fields: [harvestLotId], references: [id])
 
-  @@unique([cartId, hubId, cropVarietyId, grade])
   @@index([cartId])
+  @@index([cartId, hubId, cropVarietyId])
+  @@index([harvestLotId])
 }
 
 model UserDocument {
@@ -1232,3 +1279,79 @@ model Dispute {
   @@index([raisedByUserId])
   @@index([status])
 }
+
+model HarvestLot {
+  id                 String            @id @default(uuid())
+  lotCode            String            @unique
+  cropVarietyId      String
+  hubId              String
+  farmerId           String?
+  grnId              String?
+  farmerDisplayName  String?
+  gradeCode          String            @default("GRADE_A")
+  unit               QuantityUnit      @default(KG)
+  availableQty       Decimal           @default(0) @db.Decimal(14, 2)
+  reservedQty        Decimal           @default(0) @db.Decimal(14, 2)
+  pricePerUnit       Decimal           @db.Decimal(12, 2)
+  strikePricePerUnit Decimal?          @db.Decimal(12, 2)
+  moisturePercent    Decimal?          @db.Decimal(5, 2)
+  harvestedAt        DateTime          @default(now())
+  isVerifiedLot      Boolean           @default(false)
+  approvalStatus     LotApprovalStatus @default(PENDING)
+  rejectionReason    String?
+  approvedById       String?
+  approvedAt         DateTime?
+  metadata           Json?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  cropVariety    CropVariety       @relation(fields: [cropVarietyId], references: [id])
+  hub            KtsHub            @relation(fields: [hubId], references: [id])
+  farmer         User?             @relation("HarvestLotFarmer", fields: [farmerId], references: [id])
+  grn            GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+  approvedBy     User?             @relation("HarvestLotApprover", fields: [approvedById], references: [id])
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  productReviews ProductReview[]
+
+  @@index([cropVarietyId, approvalStatus, hubId])
+  @@index([hubId, approvalStatus])
+  @@index([farmerId])
+}
+
+model ProductReview {
+  id               String                 @id @default(uuid())
+  cropVarietyId    String
+  harvestLotId     String?
+  buyerId          String
+  orderId          String?
+  orderItemId      String?
+  rating           Int
+  title            String?
+  comment          String
+  highlights       String[]               @default([])
+  auditMetrics     Json?
+  photoUrls        String[]               @default([])
+  isVerifiedBuyer  Boolean                @default(false)
+  isRepeatBuyer    Boolean                @default(false)
+  publishPublic    Boolean                @default(true)
+  moderationStatus ReviewModerationStatus @default(PENDING)
+  moderatedById    String?
+  moderatedAt      DateTime?
+  moderationNotes  String?
+  metadata         Json?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  cropVariety CropVariety @relation(fields: [cropVarietyId], references: [id])
+  harvestLot  HarvestLot? @relation(fields: [harvestLotId], references: [id])
+  buyer       User        @relation("BuyerProductReviews", fields: [buyerId], references: [id])
+  order       Order?      @relation(fields: [orderId], references: [id])
+  orderItem   OrderItem?  @relation(fields: [orderItemId], references: [id])
+  moderatedBy User?       @relation("ReviewModerator", fields: [moderatedById], references: [id])
+
+  @@index([cropVarietyId, moderationStatus, createdAt])
+  @@index([buyerId])
+  @@unique([buyerId, orderItemId])
+}
+

@@ -12,6 +12,15 @@ export function invalidateAuthCache(sessionId) {
   authCache.delete(sessionId);
 }
 
+export function invalidateAuthCacheForUser(userId) {
+  if (!userId) return;
+  for (const [key, value] of authCache.entries()) {
+    if (value?.userId === userId) {
+      authCache.delete(key);
+    }
+  }
+}
+
 function setCachedAuth(sessionId, entry) {
   if (authCache.size >= AUTH_CACHE_MAX_SIZE) {
     const now = Date.now();

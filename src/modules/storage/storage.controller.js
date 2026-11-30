@@ -12,7 +12,8 @@ export class StorageController {
       const isPrivate =
         purpose === 'KYC_DOCUMENT' ||
         purpose === 'DISPUTE_EVIDENCE' ||
-        purpose === 'HUB_DOCUMENT';
+        purpose === 'HUB_DOCUMENT' ||
+        purpose === 'PAYOUT_RECEIPT';
       const bucketType = isPrivate ? 'PRIVATE' : 'PUBLIC';
 
       const ext = path.extname(fileName) || '';
@@ -45,7 +46,8 @@ export class StorageController {
         if (
           key.startsWith('kyc_document/') ||
           key.startsWith('dispute_evidence/') ||
-          key.startsWith('hub_document/')
+          key.startsWith('hub_document/') ||
+          key.startsWith('payout_receipt/')
         ) {
           bucketType = 'PRIVATE';
         } else {

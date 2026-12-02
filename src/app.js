@@ -7,6 +7,7 @@ import { errorMiddleware } from './core/errors/error.middleware.js';
 import { requestLogger } from './core/logging/logger.js';
 import { apiRateLimiter } from './core/middleware/rate-limit.middleware.js';
 import { requestIdMiddleware } from './core/middleware/request-id.middleware.js';
+import { legalRouter } from './modules/legal/legal.routes.js';
 import { apiRouter } from './routes/index.js';
 
 export const app = express();
@@ -33,6 +34,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(requestIdMiddleware);
 app.use(requestLogger);
 
+app.use('/legal', legalRouter);
 app.use('/api/v1', apiRateLimiter, apiRouter);
 
 app.use((req, _res, next) => {

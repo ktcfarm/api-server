@@ -124,4 +124,10 @@ router.post(
   authController.switchRole.bind(authController)
 );
 
+router.delete(
+  '/account',
+  authMiddleware,
+  authController.deleteAccount.bind(authController)
+);
+
 export const authRouter = router;

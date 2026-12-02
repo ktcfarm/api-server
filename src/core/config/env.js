@@ -36,6 +36,24 @@ const envSchema = z
     CLOUDINARY_API_SECRET: z.string().optional(),
     CORS_ADMIN_ORIGINS: z.string().default('http://localhost:3000,http://localhost:5173'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    APP_MIN_ANDROID_VERSION: z.string().default('1.0.0'),
+    APP_LATEST_ANDROID_VERSION: z.string().default('1.0.0'),
+    APP_MAINTENANCE_MODE: z
+      .preprocess((v) => v === true || v === 'true', z.boolean())
+      .default(false),
+    APP_MAINTENANCE_MESSAGE: z
+      .string()
+      .default('KTC Farm is undergoing scheduled maintenance. Please try again shortly.'),
+    APP_PLAY_STORE_URL: z
+      .string()
+      .default('https://play.google.com/store/apps/details?id=com.ktcfarm.app'),
+    LEGAL_PRIVACY_POLICY_URL: z
+      .string()
+      .default('https://ktcfarm.in/legal/privacy-policy'),
+    LEGAL_TERMS_URL: z.string().default('https://ktcfarm.in/legal/terms'),
+    LEGAL_ACCOUNT_DELETION_URL: z
+      .string()
+      .default('https://ktcfarm.in/legal/account-deletion'),
   })
   .superRefine((data, ctx) => {
     if (data.STORAGE_PROVIDER === 'r2') {

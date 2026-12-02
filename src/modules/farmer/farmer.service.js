@@ -896,6 +896,20 @@ export class FarmerService {
     const facilitatorPhone =
       facilitator?.user?.phone || hub.contactPhone || '+91 1800 419 5820';
 
+    const sanitizeWhatsapp = (raw) => {
+      const digits = String(raw || '').replace(/\D/g, '');
+      const local10 =
+        digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+      if (local10.length === 10 && !digits.startsWith('1800') && /^[6-9]/.test(local10)) {
+        return `91${local10}`;
+      }
+      return null;
+    };
+    const whatsappNumber =
+      sanitizeWhatsapp(facilitator?.user?.phone) ||
+      sanitizeWhatsapp(hub.contactPhone) ||
+      null;
+
     return {
       hub: {
         id: hub.id,
@@ -928,6 +942,7 @@ export class FarmerService {
           },
       isFallbackHub,
       helplineNumber: '+91 1800 419 5820',
+      whatsappNumber,
     };
   }
 }

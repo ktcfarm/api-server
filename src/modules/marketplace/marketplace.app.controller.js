@@ -57,6 +57,19 @@ export class MarketplaceAppController {
       next(error);
     }
   }
+
+  async reportProductReview(req, res, next) {
+    try {
+      const data = await reviewsService.reportReview(
+        req.params.id,
+        req.body,
+        req.user
+      );
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const marketplaceAppController = new MarketplaceAppController();

@@ -1,4 +1,5 @@
 import { ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/app.error.js';
+import { prisma } from '../../core/database/prisma.js';
 import { ACTIONS } from '../../core/rbac/actions.js';
 import { catalogRepository } from '../catalog/catalog.repository.js';
 import { lotsRepository } from '../lots/lots.repository.js';
@@ -105,6 +106,81 @@ export class ReviewsService {
       moderationNotes: data.moderationNotes || null,
       moderatedById: actor.id,
     });
+  }
+
+  async reportReview(reviewId, data, actor) {
+    const existing = await reviewsRepository.findById(reviewId);
+    if (!existing) {
+      throw new NotFoundError('Product review not found.');
+    }
+
+    const meta =
+      existing.metadata && typeof existing.metadata === 'object'
+        ? existing.metadata
+        : {};
+    const currentReports = Array.isArray(meta.reports) ? meta.reports : [];
+    const alreadyReported = currentReports.some(
+      (r) => r && r.reporterUserId === actor.id
+    );
+
+    if (alreadyReported) {
+      return {
+        reviewId,
+        reported: true,
+        alreadyReported: true,
+        reportCount: currentReports.length,
+        moderationStatus: existing.moderationStatus,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextReports = [
+      ...currentReports,
+      {
+        reporterUserId: actor.id,
+        reporterRole: actor.activeRole || null,
+        reason: data.reason || 'OTHER',
+        details: data.details || null,
+        reportedAt: nowIso,
+      },
+    ];
+    const nextModerationStatus =
+      nextReports.length >= 3 && existing.moderationStatus === 'APPROVED'
+        ? 'PENDING'
+        : null;
+
+    const updated = await reviewsRepository.saveReportMetadata(reviewId, {
+      metadata: {
+        ...meta,
+        reports: nextReports,
+        reportCount: nextReports.length,
+        lastReportedAt: nowIso,
+      },
+      nextModerationStatus,
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        actorUserId: actor.id,
+        actorRole: actor.activeRole || null,
+        action: 'REVIEW_REPORTED',
+        entityType: 'PRODUCT_REVIEW',
+        entityId: reviewId,
+        newValue: {
+          reason: data.reason || 'OTHER',
+          reportCount: nextReports.length,
+          moderationStatus: updated.moderationStatus,
+        },
+      },
+    });
+
+    return {
+      reviewId: updated.id,
+      reported: true,
+      alreadyReported: false,
+      reportCount: nextReports.length,
+      moderationStatus: updated.moderationStatus,
+    };
   }
 }
 

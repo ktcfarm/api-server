@@ -7,6 +7,7 @@ import { mandiRatePolicy } from './policies/mandi-rate.policy.js';
 import { orderPolicy } from './policies/order.policy.js';
 import { payoutPolicy } from './policies/payout.policy.js';
 import { staffAssignmentPolicy } from './policies/staff-assignment.policy.js';
+import { supportTicketPolicy } from './policies/support-ticket.policy.js';
 
 export class UnauthorizedError extends Error {
   constructor(message = 'Authentication required') {
@@ -80,3 +81,4 @@ globalPolicyGuard.registerPolicy(farmerKycPolicy);
 globalPolicyGuard.registerPolicy(grnPolicy);
 globalPolicyGuard.registerPolicy(orderPolicy);
 globalPolicyGuard.registerPolicy(payoutPolicy);
+globalPolicyGuard.registerPolicy(supportTicketPolicy);

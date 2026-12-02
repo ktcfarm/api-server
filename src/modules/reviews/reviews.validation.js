@@ -50,3 +50,15 @@ export const moderateReviewSchema = {
     moderationNotes: z.string().trim().max(500).optional().nullable(),
   }),
 };
+
+const REPORT_REASONS = ['SPAM', 'ABUSIVE', 'FAKE', 'OFF_TOPIC', 'OTHER'];
+
+export const reportReviewSchema = {
+  params: z.object({
+    id: z.string().uuid('Valid review ID is required'),
+  }),
+  body: z.object({
+    reason: z.enum(REPORT_REASONS).default('OTHER'),
+    details: z.string().trim().max(500).optional().nullable(),
+  }),
+};

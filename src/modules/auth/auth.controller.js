@@ -155,6 +155,20 @@ export class AuthController {
     }
   }
 
+  async deleteAccount(req, res, next) {
+    try {
+      const userId = req.user.id;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : null;
+      const result = await authService.deleteAccount(userId, {
+        reason,
+        activeRole: req.user.activeRole || null,
+      });
+      res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async verifyIdentifier(req, res, next) {
     try {
       const userId = req.user.id;

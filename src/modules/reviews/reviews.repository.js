@@ -84,6 +84,21 @@ export class ReviewsRepository {
     });
   }
 
+  async saveReportMetadata(id, { metadata, nextModerationStatus }) {
+    return prisma.productReview.update({
+      where: { id },
+      data: {
+        metadata,
+        ...(nextModerationStatus ? { moderationStatus: nextModerationStatus } : {}),
+      },
+      select: {
+        id: true,
+        moderationStatus: true,
+        metadata: true,
+      },
+    });
+  }
+
   async listAdminReviews(filters = {}) {
     const page = Number(filters.page) || 1;
     const limit = Number(filters.limit) || 20;

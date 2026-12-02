@@ -4,7 +4,10 @@ import {
   optionalAuthMiddleware,
 } from '../../core/middleware/auth.middleware.js';
 import { validate } from '../../core/middleware/validate.middleware.js';
-import { createReviewSchema } from '../reviews/reviews.validation.js';
+import {
+  createReviewSchema,
+  reportReviewSchema,
+} from '../reviews/reviews.validation.js';
 import { marketplaceAppController } from './marketplace.app.controller.js';
 import {
   getMarketplaceProductSchema,
@@ -48,6 +51,13 @@ router.post(
   authMiddleware,
   validate(createReviewSchema),
   marketplaceAppController.submitProductReview.bind(marketplaceAppController)
+);
+
+router.post(
+  '/reviews/:id/report',
+  authMiddleware,
+  validate(reportReviewSchema),
+  marketplaceAppController.reportProductReview.bind(marketplaceAppController)
 );
 
 export const marketplaceAppRouter = router;

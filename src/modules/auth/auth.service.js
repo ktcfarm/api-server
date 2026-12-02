@@ -10,7 +10,10 @@ import {
   TooManyRequestsError,
   UnauthorizedError,
 } from '../../core/errors/app.error.js';
-import { invalidateAuthCache } from '../../core/middleware/auth.middleware.js';
+import {
+  invalidateAuthCache,
+  invalidateAuthCacheForUser,
+} from '../../core/middleware/auth.middleware.js';
 import { prisma } from '../../core/database/prisma.js';
 import { EmailOtpChannel } from '../../core/strategies/otp/email-otp.channel.js';
 import { InAppNotificationOtpChannel } from '../../core/strategies/otp/in-app-otp.channel.js';
@@ -732,6 +735,168 @@ export class AuthService {
       staffAssignments: this.formatStaffAssignments(user.staffAssignments),
       user: this.sanitizeUser(user),
       farmerOnboarding: computeFarmerOnboardingState(user),
+    };
+  }
+
+  async deleteAccount(userId, { reason = null, activeRole = null } = {}) {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const suffix = `del_${now.getTime()}_`;
+
+    await prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          include: {
+            roles: true,
+            staffAssignments: true,
+            farmerProfile: true,
+            buyerProfile: true,
+            addresses: true,
+            documents: true,
+            bankAccounts: true,
+          },
+        });
+
+        if (!user) {
+          throw new NotFoundError('User account not found.');
+        }
+        if (user.status === 'DEACTIVATED') {
+          throw new ConflictError('Account is already deactivated.');
+        }
+
+        const [activeOrdersCount, activeTokensCount, unsettledGrnsCount, pendingPayoutsCount] =
+          await Promise.all([
+            tx.order.count({
+              where: {
+                buyerId: userId,
+                status: { in: ['PLACED', 'CONFIRMED', 'PACKED', 'OUT_FOR_DELIVERY'] },
+              },
+            }),
+            tx.supplyToken.count({
+              where: {
+                farmerId: userId,
+                status: { in: ['BOOKED', 'ARRIVED', 'WEIGHED'] },
+              },
+            }),
+            tx.goodsReceiptNote.count({
+              where: {
+                farmerId: userId,
+                paymentStatus: { in: ['UNPAID', 'PARTIALLY_PAID'] },
+              },
+            }),
+            tx.farmerPayout.count({
+              where: {
+                farmerId: userId,
+                status: { in: ['INITIATED', 'PROCESSING'] },
+              },
+            }),
+          ]);
+
+        const blockers = [];
+        if (activeOrdersCount > 0) {
+          blockers.push(`${activeOrdersCount} active order(s) in progress`);
+        }
+        if (activeTokensCount > 0) {
+          blockers.push(`${activeTokensCount} active mandi supply token(s)`);
+        }
+        if (unsettledGrnsCount > 0 || pendingPayoutsCount > 0) {
+          blockers.push('unsettled farmer payout(s) / GRN(s)');
+        }
+        if (blockers.length > 0) {
+          throw new ConflictError(
+            `Cannot deactivate account while you have ${blockers.join(', ')}. Please complete or settle them first.`
+          );
+        }
+
+        // Capture full JSON snapshot without hard-deleting any user/profile/KYC/bank/address records.
+        const snapshot = {
+          capturedAt: nowIso,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            emailVerifiedAt: user.emailVerifiedAt,
+            phone: user.phone,
+            phoneVerifiedAt: user.phoneVerifiedAt,
+            languagePref: user.languagePref,
+            avatarKey: user.avatarKey,
+            termsAcceptedAt: user.termsAcceptedAt,
+            preferences: user.preferences,
+            status: user.status,
+            metadata: user.metadata,
+            createdAt: user.createdAt,
+          },
+          roles: user.roles,
+          staffAssignments: user.staffAssignments,
+          farmerProfile: user.farmerProfile,
+          buyerProfile: user.buyerProfile,
+          addresses: user.addresses,
+          documents: user.documents,
+          bankAccounts: user.bankAccounts,
+        };
+
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            actorRole: activeRole || user.roles[0]?.role || null,
+            action: 'ACCOUNT_DELETION_ARCHIVE',
+            entityType: 'USER',
+            entityId: user.id,
+            oldValue: snapshot,
+            newValue: {
+              status: 'DEACTIVATED',
+              deactivatedAt: nowIso,
+              reason: reason || null,
+            },
+            metadata: {
+              archivedAt: nowIso,
+              reason: reason || null,
+              preservedChildCounts: {
+                addresses: user.addresses.length,
+                documents: user.documents.length,
+                bankAccounts: user.bankAccounts.length,
+              },
+            },
+          },
+        });
+
+        const existingMeta =
+          user.metadata && typeof user.metadata === 'object' ? user.metadata : {};
+
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            status: 'DEACTIVATED',
+            email: user.email ? `${suffix}${user.email}` : null,
+            phone: user.phone ? `${suffix}${user.phone}` : null,
+            metadata: {
+              ...existingMeta,
+              archivedContact: {
+                phone: user.phone,
+                email: user.email,
+                deactivatedAt: nowIso,
+                reason: reason || null,
+              },
+            },
+          },
+        });
+
+        await tx.userSession.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      },
+      { maxWait: 10000, timeout: 30000 }
+    );
+
+    invalidateAuthCacheForUser(userId);
+
+    return {
+      deactivated: true,
+      archived: true,
+      message:
+        'Your account has been deactivated and logged out. Transaction and compliance records remain archived securely.',
     };
   }
 }

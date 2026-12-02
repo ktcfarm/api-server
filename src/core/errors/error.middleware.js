@@ -1,7 +1,8 @@
 import { ZodError } from 'zod';
+import { logger } from '../logging/logger.js';
 import { AppError } from './app.error.js';
 
-export function errorMiddleware(err, _req, res, _next) {
+export function errorMiddleware(err, req, res, _next) {
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({
       success: false,
@@ -29,6 +30,18 @@ export function errorMiddleware(err, _req, res, _next) {
 
   const statusCode = err.status || err.statusCode || 500;
   const message = statusCode === 500 ? 'Internal Server Error' : err.message;
+
+  if (statusCode >= 500) {
+    logger.error(
+      {
+        err,
+        requestId: req?.requestId,
+        method: req?.method,
+        path: req?.originalUrl || req?.url,
+      },
+      'Unhandled server error'
+    );
+  }
 
   return res.status(statusCode).json({
     success: false,

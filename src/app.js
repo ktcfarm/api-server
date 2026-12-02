@@ -2,7 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './core/config/env.js';
-import { NotFoundError } from './core/errors/app.error.js';
+import { ForbiddenError, NotFoundError } from './core/errors/app.error.js';
 import { errorMiddleware } from './core/errors/error.middleware.js';
 import { requestLogger } from './core/logging/logger.js';
 import { apiRateLimiter } from './core/middleware/rate-limit.middleware.js';
@@ -12,18 +12,26 @@ import { apiRouter } from './routes/index.js';
 
 export const app = express();
 
+// Trust 1 proxy hop (Railway edge proxy) so req.ip and express-rate-limit work accurately
+app.set('trust proxy', 1);
+
 const allowedOrigins = env.CORS_ADMIN_ORIGINS
-  ? env.CORS_ADMIN_ORIGINS.split(',').map((origin) => origin.trim())
+  ? env.CORS_ADMIN_ORIGINS.split(',').map((origin) => origin.trim().replace(/\/+$/, ''))
   : ['http://localhost:3000', 'http://localhost:5173'];
 
 app.use(helmet());
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV === 'development') {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : origin;
+      if (
+        !normalizedOrigin ||
+        allowedOrigins.includes(normalizedOrigin) ||
+        env.NODE_ENV === 'development'
+      ) {
         return callback(null, true);
       }
-      return callback(new Error('Blocked by CORS policy'));
+      return callback(new ForbiddenError('Blocked by CORS policy'));
     },
     credentials: true,
   })

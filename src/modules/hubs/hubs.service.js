@@ -1,3 +1,4 @@
+import { invalidateMarketplaceCache } from '../../core/cache/memory-cache.js';
 import {
   BadRequestError,
   ConflictError,
@@ -48,7 +49,9 @@ export class HubsService {
       throw new ConflictError(`A KTS Hub with code "${data.code}" already exists.`);
     }
 
-    return hubsRepository.createHub(this.normalizeHubPayload(data));
+    const created = await hubsRepository.createHub(this.normalizeHubPayload(data));
+    invalidateMarketplaceCache();
+    return created;
   }
 
   async updateHub(hubId, data, actor) {
@@ -94,10 +97,12 @@ export class HubsService {
       data,
     });
 
-    return hubsRepository.updateHub(
+    const updated = await hubsRepository.updateHub(
       hubId,
       this.normalizeHubPayload(data, hub.metadata)
     );
+    invalidateMarketplaceCache();
+    return updated;
   }
 
   async getHubById(hubId) {

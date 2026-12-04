@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { invalidateMarketplaceCache } from '../../core/cache/memory-cache.js';
 import {
   BadRequestError,
   NotFoundError,
@@ -371,6 +372,7 @@ export class PricingService {
       return record;
     });
 
+    invalidateMarketplaceCache();
     return formatRateRecord(created);
   }
 
@@ -483,6 +485,7 @@ export class PricingService {
       return record;
     });
 
+    invalidateMarketplaceCache();
     return formatRateRecord(updated);
   }
 
@@ -535,6 +538,7 @@ export class PricingService {
       return record;
     });
 
+    invalidateMarketplaceCache();
     return formatRateRecord(updated);
   }
 
@@ -700,6 +704,7 @@ export class PricingService {
       { maxWait: 10000, timeout: 30000 }
     );
 
+    invalidateMarketplaceCache();
     return results;
   }
 

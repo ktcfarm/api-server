@@ -208,6 +208,7 @@ export class ReviewsRepository {
           some: { cropVarietyId },
         },
       },
+      relationLoadStrategy: 'join',
       include: {
         items: {
           where: { cropVarietyId },

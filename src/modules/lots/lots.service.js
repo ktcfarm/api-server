@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { invalidateMarketplaceCache } from '../../core/cache/memory-cache.js';
 import {
   BadRequestError,
   ConflictError,
@@ -88,7 +89,7 @@ export class LotsService {
 
     const adminCreator = isAdminUser(actor);
 
-    return lotsRepository.create({
+    const created = await lotsRepository.create({
       ...data,
       lotCode,
       gradeCode: String(data.gradeCode || 'GRADE_A').trim().toUpperCase(),
@@ -96,6 +97,8 @@ export class LotsService {
       isVerifiedLot: adminCreator ? Boolean(data.isVerifiedLot) : false,
       approvalStatus: 'PENDING',
     });
+    invalidateMarketplaceCache();
+    return created;
   }
 
   async updateLot(lotId, data, actor) {
@@ -153,7 +156,9 @@ export class LotsService {
       ...(data.metadata !== undefined && { metadata: data.metadata }),
     };
 
-    return lotsRepository.update(lotId, payload);
+    const updated = await lotsRepository.update(lotId, payload);
+    invalidateMarketplaceCache();
+    return updated;
   }
 
   async updateLotStatus(lotId, data, actor) {
@@ -174,7 +179,7 @@ export class LotsService {
       throw new BadRequestError('Rejection reason is required when rejecting a harvest lot.');
     }
 
-    return lotsRepository.update(lotId, {
+    const updated = await lotsRepository.update(lotId, {
       approvalStatus: data.approvalStatus,
       rejectionReason:
         data.approvalStatus === 'REJECTED' ? data.rejectionReason.trim() : null,
@@ -182,6 +187,8 @@ export class LotsService {
       approvedAt: new Date(),
       ...(data.approvalStatus === 'APPROVED' && { isVerifiedLot: true }),
     });
+    invalidateMarketplaceCache();
+    return updated;
   }
 }
 

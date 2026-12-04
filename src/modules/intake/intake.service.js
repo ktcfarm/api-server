@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { invalidateMarketplaceCache } from '../../core/cache/memory-cache.js';
 import {
   BadRequestError,
   ConflictError,
@@ -472,6 +473,8 @@ export class IntakeService {
           },
         },
       });
+
+      invalidateMarketplaceCache();
 
       return {
         grnId: result.grn.id,

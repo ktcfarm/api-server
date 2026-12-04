@@ -45,11 +45,19 @@ export class R2StorageProvider extends BaseStorageProvider {
     };
   }
 
+  getPublicUrl(key) {
+    if (!key) return null;
+    if (/^https?:\/\//i.test(key)) {
+      return key;
+    }
+    const base = this.publicBaseUrl ? this.publicBaseUrl.replace(/\/+$/, '') : '';
+    const cleanKey = String(key).replace(/^\/+/, '');
+    return base ? `${base}/${cleanKey}` : `/${cleanKey}`;
+  }
+
   async getAccessUrl({ key, bucketType = 'PUBLIC', expiresInSeconds = 300 }) {
     if (bucketType === 'PUBLIC') {
-      const base = this.publicBaseUrl ? this.publicBaseUrl.replace(/\/+$/, '') : '';
-      const cleanKey = key.replace(/^\/+/, '');
-      return base ? `${base}/${cleanKey}` : `/${cleanKey}`;
+      return this.getPublicUrl(key);
     }
 
     const command = new GetObjectCommand({

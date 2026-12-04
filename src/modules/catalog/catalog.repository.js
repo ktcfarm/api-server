@@ -123,29 +123,33 @@ export class CatalogRepository {
       : 'displayOrder';
     const orderDirection = filters.sortOrder === 'desc' ? 'desc' : 'asc';
 
-    const [items, total] = await Promise.all([
-      prisma.category.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: [{ [orderField]: orderDirection }, { name: 'asc' }],
-        relationLoadStrategy: 'join',
-        include: {
-          _count: {
-            select: { crops: true },
-          },
+    const includeTotal = filters.includeTotal !== false;
+    const findQuery = prisma.category.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: [{ [orderField]: orderDirection }, { name: 'asc' }],
+      relationLoadStrategy: 'join',
+      include: {
+        _count: {
+          select: { crops: true },
         },
-      }),
-      prisma.category.count({ where }),
+      },
+    });
+
+    const [items, total] = await Promise.all([
+      findQuery,
+      includeTotal ? prisma.category.count({ where }) : Promise.resolve(null),
     ]);
 
+    const resolvedTotal = total ?? items.length;
     return {
       items,
       meta: {
         page,
         limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
+        total: resolvedTotal,
+        totalPages: Math.max(1, Math.ceil(resolvedTotal / limit)),
       },
     };
   }
@@ -370,6 +374,27 @@ export class CatalogRepository {
     });
   }
 
+  async findPublicVarietyById(id) {
+    return prisma.cropVariety.findUnique({
+      where: { id },
+      relationLoadStrategy: 'join',
+      include: {
+        crop: {
+          include: {
+            category: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                translations: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
   async findVarietyBySlug(slug, tx = null) {
     return (tx || prisma).cropVariety.findUnique({
       where: { slug },
@@ -396,6 +421,7 @@ export class CatalogRepository {
         isActive: data.isActive ?? true,
         metadata: data.metadata ?? null,
       },
+      relationLoadStrategy: 'join',
       include: {
         crop: {
           include: {
@@ -434,6 +460,7 @@ export class CatalogRepository {
         ...(data.isActive !== undefined && { isActive: data.isActive }),
         ...(data.metadata !== undefined && { metadata: data.metadata }),
       },
+      relationLoadStrategy: 'join',
       include: {
         crop: {
           include: {
@@ -568,38 +595,42 @@ export class CatalogRepository {
       : 'name';
     const orderDirection = filters.sortOrder === 'desc' ? 'desc' : 'asc';
 
-    const [items, total] = await Promise.all([
-      prisma.cropVariety.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { [orderField]: orderDirection },
-        relationLoadStrategy: 'join',
-        include: {
-          crop: {
-            include: {
-              category: {
-                select: {
-                  id: true,
-                  slug: true,
-                  name: true,
-                  translations: true,
-                },
+    const includeTotal = filters.includeTotal !== false;
+    const findQuery = prisma.cropVariety.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { [orderField]: orderDirection },
+      relationLoadStrategy: 'join',
+      include: {
+        crop: {
+          include: {
+            category: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                translations: true,
               },
             },
           },
         },
-      }),
-      prisma.cropVariety.count({ where }),
+      },
+    });
+
+    const [items, total] = await Promise.all([
+      findQuery,
+      includeTotal ? prisma.cropVariety.count({ where }) : Promise.resolve(null),
     ]);
 
+    const resolvedTotal = total ?? items.length;
     return {
       items,
       meta: {
         page,
         limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
+        total: resolvedTotal,
+        totalPages: Math.max(1, Math.ceil(resolvedTotal / limit)),
       },
     };
   }

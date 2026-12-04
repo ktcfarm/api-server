@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { invalidateMarketplaceCache } from '../../core/cache/memory-cache.js';
 import {
   BadRequestError,
   ConflictError,
@@ -203,6 +204,12 @@ export class CatalogService {
     };
   }
 
+  async runCatalogWriteTx(work) {
+    const result = await catalogRepository.runInTransaction(work);
+    invalidateMarketplaceCache();
+    return result;
+  }
+
   async listCategories(filters, actor) {
     await globalPolicyGuard.enforce({
       user: actor,
@@ -237,7 +244,7 @@ export class CatalogService {
     const resolvedName = (data.name || data.translations.en).trim();
     const resolvedSlug = data.slug ? buildSlug(data.slug) : buildSlug(data.translations.en || resolvedName);
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findCategoryBySlug(resolvedSlug, tx);
       if (existing) {
         throw new ConflictError(`A category with slug "${resolvedSlug}" already exists.`);
@@ -275,7 +282,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findCategoryById(id, tx);
       if (!existing) {
         throw new NotFoundError('Category not found.');
@@ -329,7 +336,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findCategoryById(id, tx);
       if (!existing) {
         throw new NotFoundError('Category not found.');
@@ -401,7 +408,7 @@ export class CatalogService {
     const resolvedSlug = data.slug ? buildSlug(data.slug) : buildSlug(data.translations.en || resolvedName);
     const normalizedConversions = normalizeUnitConversions(data.unitConversions, data.baseUnit || 'KG');
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const category = await catalogRepository.findCategoryById(data.categoryId, tx);
       if (!category) {
         throw new NotFoundError('Parent category not found.');
@@ -448,7 +455,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findCropById(id, tx);
       if (!existing) {
         throw new NotFoundError('Crop not found.');
@@ -529,7 +536,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findCropById(id, tx);
       if (!existing) {
         throw new NotFoundError('Crop not found.');
@@ -597,7 +604,7 @@ export class CatalogService {
     const resolvedName = (data.name || data.translations.en).trim();
     const resolvedSlug = data.slug ? buildSlug(data.slug) : buildSlug(data.translations.en || resolvedName);
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const crop = await catalogRepository.findCropById(data.cropId, tx);
       if (!crop) {
         throw new NotFoundError('Parent crop not found.');
@@ -682,7 +689,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findVarietyById(id, tx);
       if (!existing) {
         throw new NotFoundError('Crop variety not found.');
@@ -810,7 +817,7 @@ export class CatalogService {
       resource: 'CROP',
     });
 
-    return catalogRepository.runInTransaction(async (tx) => {
+    return this.runCatalogWriteTx(async (tx) => {
       const existing = await catalogRepository.findVarietyById(id, tx);
       if (!existing) {
         throw new NotFoundError('Crop variety not found.');

@@ -10,6 +10,10 @@ export class BaseStorageProvider {
     throw new Error('Method generateUploadTarget() must be implemented');
   }
 
+  getPublicUrl(_key) {
+    throw new Error('Method getPublicUrl() must be implemented');
+  }
+
   async getAccessUrl(_params) {
     throw new Error('Method getAccessUrl() must be implemented');
   }

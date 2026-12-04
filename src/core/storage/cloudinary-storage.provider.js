@@ -50,9 +50,17 @@ export class CloudinaryStorageProvider extends BaseStorageProvider {
     };
   }
 
+  getPublicUrl(key) {
+    if (!key) return null;
+    if (/^https?:\/\//i.test(key)) {
+      return key;
+    }
+    return cloudinary.url(key, { secure: true, type: 'upload' });
+  }
+
   async getAccessUrl({ key, bucketType = 'PUBLIC', expiresInSeconds = 3600 }) {
     if (bucketType === 'PUBLIC') {
-      return cloudinary.url(key, { secure: true, type: 'upload' });
+      return this.getPublicUrl(key);
     }
 
     const expiresAt = Math.floor(Date.now() / 1000) + expiresInSeconds;

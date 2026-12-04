@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { marketplaceCache } from '../../core/cache/memory-cache.js';
 import { NotFoundError } from '../../core/errors/app.error.js';
 import { storageProvider } from '../../core/storage/storage.factory.js';
 import { catalogRepository } from '../catalog/catalog.repository.js';
@@ -323,34 +324,14 @@ export class MarketplaceService {
     return Array.from(deduped.values());
   }
 
-  async getHome(query = {}, user = null) {
-    const activeHub = await this.resolveActiveHub({
-      hubId: query.hubId || null,
-      user,
-    });
+  async buildHomePayload({
+    activeHub,
+    categoriesResult,
+    varietiesResult,
+    rawTickerRates,
+    tickerLimit,
+  }) {
     const effectiveHubId = activeHub?.id || null;
-    const todayUtc = toUtcDateOnly();
-
-    const [categoriesResult, varietiesResult, rawTickerRates] = await Promise.all([
-      catalogService.listPublicCategories({
-        page: 1,
-        limit: 50,
-        sortBy: 'displayOrder',
-        sortOrder: 'asc',
-      }),
-      catalogService.listPublicVarieties({
-        page: 1,
-        limit: query.featuredLimit || 8,
-        sortBy: 'name',
-        sortOrder: 'asc',
-      }),
-      marketplaceRepository.findTopPublishedTickerRates({
-        hubId: effectiveHubId,
-        asOfDate: todayUtc,
-        take: Math.max((query.tickerLimit || 8) * 3, 24),
-      }),
-    ]);
-
     const featuredProducts = await this.enrichVarietiesWithPricing(
       varietiesResult.items,
       effectiveHubId
@@ -359,29 +340,91 @@ export class MarketplaceService {
     return {
       activeHub,
       banners: DEFAULT_HOME_BANNERS,
-      liveTicker: this.formatTickerItems(
-        rawTickerRates,
-        effectiveHubId,
-        query.tickerLimit || 8
-      ),
+      liveTicker: this.formatTickerItems(rawTickerRates, effectiveHubId, tickerLimit),
       categories: categoriesResult.items.map(formatCategorySummary),
       featuredProducts,
     };
   }
 
+  async getHome(query = {}, user = null) {
+    const featuredLimit = Number(query.featuredLimit) || 8;
+    const tickerLimit = Number(query.tickerLimit) || 8;
+    const explicitHubId = query.hubId || null;
+
+    // Resolve nearest hub upfront only when authenticated user omits hubId so all callers share hub buckets.
+    const resolvedUserHub =
+      !explicitHubId && user?.id
+        ? await this.resolveActiveHub({ hubId: null, user })
+        : null;
+    const cacheHubId = explicitHubId || resolvedUserHub?.id || null;
+    const cacheKey = `home:${cacheHubId || 'global'}:${featuredLimit}:${tickerLimit}`;
+
+    const cached = marketplaceCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const todayUtc = toUtcDateOnly();
+    const [validatedHub, categoriesResult, varietiesResult, rawTickerRates] =
+      await Promise.all([
+        explicitHubId
+          ? this.resolveActiveHub({ hubId: explicitHubId, user })
+          : Promise.resolve(resolvedUserHub),
+        catalogService.listPublicCategories({
+          page: 1,
+          limit: 50,
+          sortBy: 'displayOrder',
+          sortOrder: 'asc',
+          includeTotal: false,
+        }),
+        catalogService.listPublicVarieties({
+          page: 1,
+          limit: featuredLimit,
+          sortBy: 'name',
+          sortOrder: 'asc',
+          includeTotal: false,
+        }),
+        marketplaceRepository.findTopPublishedTickerRates({
+          hubId: cacheHubId,
+          asOfDate: todayUtc,
+          take: Math.max(tickerLimit * 3, 24),
+        }),
+      ]);
+
+    const response = await this.buildHomePayload({
+      activeHub: validatedHub,
+      categoriesResult,
+      varietiesResult,
+      rawTickerRates,
+      tickerLimit,
+    });
+
+    return marketplaceCache.set(cacheKey, response);
+  }
+
   async listCategories(query = {}) {
+    const limit = Number(query.limit) || 50;
+    const normalizedSearch = String(query.search || '').trim().toLowerCase();
+    const cacheKey = `categories:${limit}:${normalizedSearch}`;
+    const cached = marketplaceCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const result = await catalogService.listPublicCategories({
       page: 1,
-      limit: query.limit || 50,
+      limit,
       search: query.search,
       sortBy: 'displayOrder',
       sortOrder: 'asc',
     });
 
-    return {
+    const response = {
       items: result.items.map(formatCategorySummary),
       meta: result.meta,
     };
+
+    return marketplaceCache.set(cacheKey, response);
   }
 
   async listProducts(query = {}, user = null) {
@@ -389,25 +432,24 @@ export class MarketplaceService {
     const isPriceSort =
       query.sortBy === 'priceAsc' || query.sortBy === 'priceDesc';
 
-    const resolvedHub = hubId
-      ? await this.resolveActiveHub({ hubId, user })
-      : null;
-    const effectiveHubId = resolvedHub?.id || null;
-
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
 
-    const varietiesResult = await catalogService.listPublicVarieties({
-      page: isPriceSort ? 1 : page,
-      limit: isPriceSort ? 200 : limit,
-      search: query.search,
-      categoryId: query.categoryId,
-      cropId: query.cropId,
-      perishabilityType: query.perishabilityType,
-      grade: query.grade,
-      sortBy: isPriceSort ? 'name' : query.sortBy || 'name',
-      sortOrder: query.sortBy === 'createdAt' ? 'desc' : 'asc',
-    });
+    const [resolvedHub, varietiesResult] = await Promise.all([
+      hubId ? this.resolveActiveHub({ hubId, user }) : Promise.resolve(null),
+      catalogService.listPublicVarieties({
+        page: isPriceSort ? 1 : page,
+        limit: isPriceSort ? 200 : limit,
+        search: query.search,
+        categoryId: query.categoryId,
+        cropId: query.cropId,
+        perishabilityType: query.perishabilityType,
+        grade: query.grade,
+        sortBy: isPriceSort ? 'name' : query.sortBy || 'name',
+        sortOrder: query.sortBy === 'createdAt' ? 'desc' : 'asc',
+      }),
+    ]);
+    const effectiveHubId = resolvedHub?.id || null;
 
     const enriched = await this.enrichVarietiesWithPricing(
       varietiesResult.items,
@@ -444,16 +486,42 @@ export class MarketplaceService {
   }
 
   async getProductById(varietyId, query = {}, user = null) {
-    const [variety, activeHub, userDefaultAddr, approvedLots, approvedReviews] =
-      await Promise.all([
-        catalogRepository.findVarietyById(varietyId),
-        this.resolveActiveHub({ hubId: query.hubId || null, user }),
-        user?.id
-          ? hubsRepository.findDefaultAddressForUser(user.id)
-          : Promise.resolve(null),
-        lotsRepository.findApprovedLotsByVariety(varietyId),
-        reviewsRepository.findApprovedReviewsForVariety(varietyId, 50),
-      ]);
+    const explicitHubId = query.hubId || null;
+    const todayUtc = toUtcDateOnly();
+    const canPrefetchHubScoped = Boolean(explicitHubId || !user?.id);
+
+    const [
+      variety,
+      resolvedHubOrNull,
+      userDefaultAddr,
+      approvedLots,
+      approvedReviews,
+      prefetchedRates,
+      prefetchedInventories,
+    ] = await Promise.all([
+      catalogRepository.findPublicVarietyById(varietyId),
+      explicitHubId
+        ? this.resolveActiveHub({ hubId: explicitHubId, user })
+        : Promise.resolve(null),
+      user?.id
+        ? hubsRepository.findDefaultAddressForUser(user.id)
+        : Promise.resolve(null),
+      lotsRepository.findApprovedLotsByVariety(varietyId),
+      reviewsRepository.findApprovedReviewsForVariety(varietyId, 50),
+      canPrefetchHubScoped
+        ? marketplaceRepository.findActivePublishedRatesForVarieties({
+            varietyIds: [varietyId],
+            hubId: explicitHubId,
+            asOfDate: todayUtc,
+          })
+        : Promise.resolve(null),
+      canPrefetchHubScoped
+        ? marketplaceRepository.findHubInventoriesForVarieties({
+            varietyIds: [varietyId],
+            hubId: explicitHubId,
+          })
+        : Promise.resolve(null),
+    ]);
 
     if (
       !variety ||
@@ -464,20 +532,35 @@ export class MarketplaceService {
       throw new NotFoundError('Product variety not found.');
     }
 
-    const effectiveHubId = activeHub?.id || null;
-    const todayUtc = toUtcDateOnly();
+    let activeHub = resolvedHubOrNull;
+    if (!activeHub && !explicitHubId && userDefaultAddr?.latitude != null && userDefaultAddr?.longitude != null) {
+      const nearby = await hubsService.getNearbyHubs(
+        {
+          latitude: Number(userDefaultAddr.latitude),
+          longitude: Number(userDefaultAddr.longitude),
+          radiusKm: 50,
+        },
+        user
+      );
+      const nearest = Array.isArray(nearby?.hubs) ? nearby.hubs[0] : null;
+      activeHub = formatHubSummary(nearest);
+    }
 
-    const [rates, inventories] = await Promise.all([
-      marketplaceRepository.findActivePublishedRatesForVarieties({
-        varietyIds: [varietyId],
-        hubId: effectiveHubId,
-        asOfDate: todayUtc,
-      }),
-      marketplaceRepository.findHubInventoriesForVarieties({
-        varietyIds: [varietyId],
-        hubId: effectiveHubId,
-      }),
-    ]);
+    const effectiveHubId = activeHub?.id || null;
+
+    const [rates, inventories] = canPrefetchHubScoped
+      ? [prefetchedRates, prefetchedInventories]
+      : await Promise.all([
+          marketplaceRepository.findActivePublishedRatesForVarieties({
+            varietyIds: [varietyId],
+            hubId: effectiveHubId,
+            asOfDate: todayUtc,
+          }),
+          marketplaceRepository.findHubInventoriesForVarieties({
+            varietyIds: [varietyId],
+            hubId: effectiveHubId,
+          }),
+        ]);
 
     const bestRateMap = this.resolveBestRateMap(
       rates,
@@ -577,7 +660,7 @@ export class MarketplaceService {
           ? Number(activeHub.longitude)
           : null;
 
-    const supplierLots = await formatSupplierLots(approvedLots, originLat, originLng);
+    const supplierLots = formatSupplierLots(approvedLots, originLat, originLng);
     const primaryLot = supplierLots[0] || null;
 
     const galleryCandidates = [
@@ -698,17 +781,15 @@ function formatBatchAge(dateValue) {
   return `Batch: ${days}d ago`;
 }
 
-async function resolveAvatarUrl(avatarKey) {
-  if (!avatarKey || typeof avatarKey !== 'string') return null;
-  if (avatarKey.startsWith('http://') || avatarKey.startsWith('https://')) {
-    return avatarKey;
+function resolvePublicMediaUrl(keyOrUrl) {
+  if (!keyOrUrl || typeof keyOrUrl !== 'string') return null;
+  const trimmed = keyOrUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
   }
   try {
-    return await storageProvider.getAccessUrl({
-      key: avatarKey,
-      bucketType: 'PUBLIC',
-      expiresInSeconds: 3600,
-    });
+    return storageProvider.getPublicUrl(trimmed);
   } catch {
     return null;
   }
@@ -762,22 +843,18 @@ function buildDynamicSpecs({ customSpecs, selectedGrade, crop }) {
   ];
 }
 
-async function formatSupplierLots(lots, originLat, originLng) {
+function formatSupplierLots(lots, originLat, originLng) {
   if (!Array.isArray(lots) || lots.length === 0) {
     return [];
   }
 
-  const uniqueKeys = Array.from(
-    new Set(
-      lots
-        .map((lot) => lot.farmer?.avatarKey)
-        .filter((k) => typeof k === 'string' && k.trim().length > 0)
-    )
-  );
-  const resolvedEntries = await Promise.all(
-    uniqueKeys.map(async (key) => [key, await resolveAvatarUrl(key)])
-  );
-  const avatarMap = new Map(resolvedEntries);
+  const avatarMap = new Map();
+  for (const lot of lots) {
+    const key = lot.farmer?.avatarKey;
+    if (typeof key === 'string' && key.trim().length > 0 && !avatarMap.has(key)) {
+      avatarMap.set(key, resolvePublicMediaUrl(key));
+    }
+  }
 
   return lots.map((lot) => {
     const hubLat = lot.hub?.latitude != null ? Number(lot.hub.latitude) : null;

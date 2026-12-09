@@ -11,6 +11,8 @@ import { payoutsAdminRouter } from '../modules/payouts/payouts.admin.routes.js';
 import { pricingAdminRouter } from '../modules/pricing/pricing.admin.routes.js';
 import { reviewsAdminRouter } from '../modules/reviews/reviews.admin.routes.js';
 import { storageRouter } from '../modules/storage/storage.routes.js';
+import { waitlistAdminRouter } from '../modules/waitlist/waitlist.admin.routes.js';
+import { accountDeletionAdminRouter } from '../modules/account-deletion/account-deletion.admin.routes.js';
 
 export const adminRouter = Router();
 
@@ -26,3 +28,5 @@ adminRouter.use('/payouts', payoutsAdminRouter);
 adminRouter.use('/pricing', pricingAdminRouter);
 adminRouter.use('/reviews', reviewsAdminRouter);
 adminRouter.use('/storage', storageRouter);
+adminRouter.use('/waitlist', waitlistAdminRouter);
+adminRouter.use('/account-deletion-requests', accountDeletionAdminRouter);

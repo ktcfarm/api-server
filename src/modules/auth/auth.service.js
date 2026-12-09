@@ -10,7 +10,10 @@ import {
   TooManyRequestsError,
   UnauthorizedError,
 } from '../../core/errors/app.error.js';
-import { invalidateAuthCache } from '../../core/middleware/auth.middleware.js';
+import {
+  invalidateAuthCache,
+  invalidateAuthCacheForUser,
+} from '../../core/middleware/auth.middleware.js';
 import { prisma } from '../../core/database/prisma.js';
 import { EmailOtpChannel } from '../../core/strategies/otp/email-otp.channel.js';
 import { InAppNotificationOtpChannel } from '../../core/strategies/otp/in-app-otp.channel.js';
@@ -732,6 +735,28 @@ export class AuthService {
       staffAssignments: this.formatStaffAssignments(user.staffAssignments),
       user: this.sanitizeUser(user),
       farmerOnboarding: computeFarmerOnboardingState(user),
+    };
+  }
+
+  async deleteAccount(userId, reason) {
+    const commitments = await authRepository.hasActiveCommitments(userId);
+    if (commitments.hasActiveOrders || commitments.hasPendingPayouts) {
+      throw new BadRequestError(
+        'Cannot delete account while you have active orders or pending payouts. Please wait for completion or contact ktcfarm.official@gmail.com.'
+      );
+    }
+
+    const result = await authRepository.deleteAndAnonymizeUserAccount(userId, reason);
+    if (!result) {
+      throw new NotFoundError('User account not found');
+    }
+
+    invalidateAuthCacheForUser(userId);
+
+    return {
+      success: true,
+      message: 'Your account and personal data have been permanently deleted.',
+      deletedAt: result.deletedAt,
     };
   }
 }

@@ -274,3 +274,12 @@ export const switchRoleSchema = {
     ]),
   }),
 };
+
+export const deleteAccountSchema = {
+  body: z
+    .object({
+      reason: z.string().trim().max(500).optional(),
+    })
+    .optional()
+    .default({}),
+};

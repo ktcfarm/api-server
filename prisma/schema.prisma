@@ -383,10 +383,11 @@ model User {
   disputesRaised     Dispute[]            @relation("DisputeRaiser")
   disputesResolved   Dispute[]            @relation("DisputeResolver")
   operatedLedgers    InventoryLedger[]    @relation("LedgerOperator")
-  farmerHarvestLots  HarvestLot[]         @relation("HarvestLotFarmer")
-  approvedHarvestLots HarvestLot[]        @relation("HarvestLotApprover")
-  productReviews     ProductReview[]      @relation("BuyerProductReviews")
-  moderatedReviews   ProductReview[]      @relation("ReviewModerator")
+  harvestLots             HarvestLot[]              @relation("HarvestLotFarmer")
+  approvedHarvestLots     HarvestLot[]              @relation("HarvestLotApprover")
+  productReviews          ProductReview[]           @relation("BuyerProductReviews")
+  moderatedReviews        ProductReview[]           @relation("ReviewModerator")
+  accountDeletionRequests AccountDeletionRequest[]
 
   @@index([email])
   @@index([phone])
@@ -1353,5 +1354,51 @@ model ProductReview {
   @@index([cropVarietyId, moderationStatus, createdAt])
   @@index([buyerId])
   @@unique([buyerId, orderItemId])
+}
+
+enum WaitlistRole {
+  CONSUMER
+  FARMER
+}
+
+model WaitlistEntry {
+  id        String       @id @default(uuid())
+  role      WaitlistRole
+  phone     String
+  city      String
+  consent   Boolean      @default(true)
+  source    String       @default("ktc-shop")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([phone, role])
+  @@index([createdAt])
+  @@index([role, createdAt])
+  @@index([city])
+}
+
+enum AccountDeletionRequestStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+}
+
+model AccountDeletionRequest {
+  id          String                       @id @default(uuid())
+  userId      String?
+  identifier  String
+  reason      String?
+  source      String                       @default("web")
+  status      AccountDeletionRequestStatus @default(PENDING)
+  processedAt DateTime?
+  metadata    Json?
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([identifier, status])
+  @@index([userId])
+  @@index([createdAt])
 }
 

@@ -787,6 +787,139 @@ export class AuthRepository {
       { maxWait: 10000, timeout: 30000 }
     );
   }
+
+  async hasActiveCommitments(userId) {
+    const [activeOrders, pendingPayouts] = await Promise.all([
+      prisma.order.count({
+        where: {
+          buyerId: userId,
+          status: { in: ['PLACED', 'CONFIRMED', 'PACKED', 'OUT_FOR_DELIVERY'] },
+        },
+      }),
+      prisma.farmerPayout.count({
+        where: {
+          farmerId: userId,
+          status: { in: ['INITIATED', 'PROCESSING'] },
+        },
+      }),
+    ]);
+
+    return {
+      hasActiveOrders: activeOrders > 0,
+      hasPendingPayouts: pendingPayouts > 0,
+    };
+  }
+
+  async deleteAndAnonymizeUserAccount(userId, reason) {
+    return prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true, email: true, phone: true },
+        });
+        if (!user) {
+          return null;
+        }
+
+        const deletedAt = new Date();
+        const identifierSnapshot = user.email || user.phone || user.id;
+
+        await tx.userSession.deleteMany({ where: { userId } });
+        await tx.deviceToken.deleteMany({ where: { userId } });
+        await tx.notification.deleteMany({ where: { userId } });
+        await tx.cart.deleteMany({ where: { buyerId: userId } });
+        await tx.userDocument.deleteMany({ where: { userId } });
+        await tx.userRole.deleteMany({ where: { userId } });
+
+        await tx.address.deleteMany({
+          where: {
+            userId,
+            orders: { none: {} },
+            produceListings: { none: {} },
+          },
+        });
+
+        await tx.address.updateMany({
+          where: { userId },
+          data: {
+            contactName: 'Deleted User',
+            contactPhone: '0000000000',
+            addressLine1: '[Deleted]',
+            addressLine2: null,
+            landmark: null,
+            tehsilOrBlock: null,
+            latitude: null,
+            longitude: null,
+          },
+        });
+
+        await tx.bankAccount.deleteMany({
+          where: {
+            userId,
+            payouts: { none: {} },
+          },
+        });
+
+        await tx.bankAccount.updateMany({
+          where: { userId, payoutChannel: 'BANK' },
+          data: {
+            accountHolderName: 'Deleted User',
+            accountNumber: 'DELETED',
+            ifscCode: 'DELETED',
+            bankName: null,
+            branchName: null,
+            upiVpa: null,
+          },
+        });
+
+        await tx.bankAccount.updateMany({
+          where: { userId, payoutChannel: 'UPI' },
+          data: {
+            accountHolderName: 'Deleted User',
+            upiVpa: 'deleted@deleted',
+            accountNumber: null,
+            ifscCode: null,
+          },
+        });
+
+        await tx.buyerProfile.deleteMany({ where: { userId } });
+        await tx.farmerProfile.deleteMany({ where: { userId } });
+
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            email: null,
+            emailVerifiedAt: null,
+            phone: null,
+            phoneVerifiedAt: null,
+            pinHash: null,
+            name: 'Deleted User',
+            avatarKey: null,
+            preferences: null,
+            status: 'DEACTIVATED',
+            metadata: {
+              deletedAt: deletedAt.toISOString(),
+              deletionSource: 'in-app',
+            },
+          },
+        });
+
+        await tx.accountDeletionRequest.create({
+          data: {
+            userId,
+            identifier: identifierSnapshot,
+            reason: reason || null,
+            source: 'in-app',
+            status: 'COMPLETED',
+            processedAt: deletedAt,
+          },
+        });
+
+        return { deletedAt };
+      },
+      { maxWait: 10000, timeout: 30000 }
+    );
+  }
 }
 
 export const authRepository = new AuthRepository();

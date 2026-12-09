@@ -14,9 +14,18 @@ export const app = express();
 // Trust 1 proxy hop (Railway edge proxy) so req.ip and express-rate-limit work accurately
 app.set('trust proxy', 1);
 
-const allowedOrigins = env.CORS_ADMIN_ORIGINS
-  ? env.CORS_ADMIN_ORIGINS.split(',').map((origin) => origin.trim().replace(/\/+$/, ''))
-  : ['http://localhost:3000', 'http://localhost:5173'];
+const parseOrigins = (raw) =>
+  (raw || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+const allowedOrigins = Array.from(
+  new Set([
+    ...parseOrigins(env.CORS_ADMIN_ORIGINS || 'http://localhost:3000,http://localhost:5173'),
+    ...parseOrigins(env.CORS_SHOP_ORIGINS),
+  ])
+);
 
 app.use(helmet());
 app.use(

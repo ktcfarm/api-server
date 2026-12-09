@@ -35,6 +35,7 @@ const envSchema = z
     CLOUDINARY_API_KEY: z.string().optional(),
     CLOUDINARY_API_SECRET: z.string().optional(),
     CORS_ADMIN_ORIGINS: z.string().default('http://localhost:3000,http://localhost:5173'),
+    CORS_SHOP_ORIGINS: z.string().optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   })
   .superRefine((data, ctx) => {

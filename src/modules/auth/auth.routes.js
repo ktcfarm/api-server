@@ -7,6 +7,7 @@ import {
 import { validate } from '../../core/middleware/validate.middleware.js';
 import { authController } from './auth.controller.js';
 import {
+  deleteAccountSchema,
   farmerIdentitySchema,
   farmerLocationSchema,
   farmerOnboardingSchema,
@@ -122,6 +123,20 @@ router.post(
   authMiddleware,
   validate(switchRoleSchema),
   authController.switchRole.bind(authController)
+);
+
+router.delete(
+  '/account',
+  authMiddleware,
+  validate(deleteAccountSchema),
+  authController.deleteAccount.bind(authController)
+);
+
+router.post(
+  '/account/delete',
+  authMiddleware,
+  validate(deleteAccountSchema),
+  authController.deleteAccount.bind(authController)
 );
 
 export const authRouter = router;
